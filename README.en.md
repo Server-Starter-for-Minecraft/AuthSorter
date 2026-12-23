@@ -106,10 +106,11 @@ Compared with Geyser and Floodgate both installed as plugins, on the same Paper 
 | CPU (one core = 100%) | 6 / 7–11 / 13–14% | 6–7 / 7–8 / 8% |
 | Total memory (GB) | 2.4 / 2.4 / 2.5 | 2.7 / 2.8 / 2.8 |
 
-Join time and latency show no difference. Memory is about 0.3 GB higher, because Geyser runs as its own process (the shim uses under 10 MB).
+Join time shows no difference, and latency is similar. Memory is about 0.3 GB higher, because Geyser runs as its own process (the shim uses under 10 MB).
 
 <sub>Bots on one Windows PC, two runs per setup (one run for AuthSorter with 8 players); ranges are the two runs. The server heap is fixed at 2 GB; CPU and memory are totals over all processes involved.
-Bots have no Xbox account, so a mock server that answers after 0.5 s stands in for the skin upload. With 8 players, one bot timed out while connecting in every run of both setups.</sub>
+Bots have no Xbox account, so a mock server that answers after 0.5 s stands in for the skin upload.
+The command round trip is the time from sending `/list` to the server's reply. With the plugins, the server replies with a refusal (Chat disabled in client options) instead of the list, so the replies differ and this is not a strict comparison. With 8 players, one bot timed out while connecting in every run of both setups.</sub>
 
 ## Limits
 
