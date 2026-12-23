@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Runs scripts/geyser-bot-test.sh on every type and prints the verdict table.
-# Usage: scripts/geyser-bot-matrix.sh <shim-exe> <skin-file> [types...]
+# Usage: scripts/geyser-bot-matrix.sh <shim-exe> <skin-file> [types...]   (JOBS=2 tests two types at a time)
 set -uo pipefail
 SHIM=$(realpath "$1"); SKIN=$(realpath "$2"); shift 2
 TYPES=${*:-vanilla paper spigot fabric forge neoforge youer}
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
-for T in $TYPES; do echo "##### $T"; rm -f "$ROOT/run/results/geyser-bot-$T.txt"; timeout 600 bash "$ROOT/scripts/geyser-bot-test.sh" "$T" "$SHIM" "$SKIN" > /dev/null 2>&1; done
+source "$(dirname "$0")/lib.sh"
+one() { rm -f "$ROOT/run/results/geyser-bot-$1.txt"; SLOT=$SLOT timeout 600 bash "$ROOT/scripts/geyser-bot-test.sh" "$1" "$SHIM" "$SKIN" > /dev/null 2>&1; }
+run_types one $TYPES
 echo "| type | hook TAP_OK | A join + skin | D マイクラ太郎 → .BE_d98a + skin | F upload failed, no wait | E unlisted refused |"
 echo "|---|---|---|---|---|---|"
 for T in $TYPES; do

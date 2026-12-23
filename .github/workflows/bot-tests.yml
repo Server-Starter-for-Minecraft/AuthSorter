@@ -94,7 +94,7 @@ jobs:
           path: |
             run/results/
             run/*.log
-            run/geyser-bot/*.log
+            run/geyser-bot/*/*.log
             servers/${{ matrix.type }}/logs/
 
   result:

@@ -9,7 +9,7 @@ set -uo pipefail
 TYPE=$1; SHIM=$2; SKIN=$3
 source "$(dirname "$0")/lib.sh"; geyser_target || exit 1   # tests speak the version Geyser speaks
 RUN=$ROOT/run; SRV=$ROOT/servers/$TYPE
-PORT=${PORT:-25571}; LISTEN=127.0.0.1:30076; CONTROL=127.0.0.1:30077
+PORT=${PORT:-$SERVER_PORT}; LISTEN=127.0.0.1:$SHIM_PORT; CONTROL=127.0.0.1:$CONTROL_PORT
 FG=$(dirname "$SHIM")/fakegeyser
 AGENT_JAR=${AGENT_JAR:-$ROOT/agent/build/authsorter-agent.jar}
 AGENT="-javaagent:$AGENT_JAR=control=$CONTROL;secret=$RUN/authsorter.secret"
@@ -23,12 +23,12 @@ grep -q "Done (" "$LOG" || { echo "server did not start" | tee -a "$OUT"; kill $
 cd "$RUN"; "$SHIM" --listen $LISTEN --server 127.0.0.1:$PORT --control $CONTROL --key key.pem --secret authsorter.secret > "$RUN/split-shim-$TYPE.log" 2>&1 & SHIM_PID=$!
 sleep 1
 run() { echo "=== $*" | tee -a "$OUT"; "$FG" --target $LISTEN --control $CONTROL --secret authsorter.secret --protocol "$MC_PROTOCOL" "$@" 2>&1 | tee -a "$OUT"; }
-run --play --stay 1 --tap-skin "$SKIN" --tap-delay-ms 600 --dump-login "$RUN/split-login-dump.txt"   # A: skin arrives in time
+run --play --stay 1 --tap-skin "$SKIN" --tap-delay-ms 600 --dump-login "$RUN/split-login-dump-$TYPE.txt"   # A: skin arrives in time
 # A': decode what the shim sent to "Geyser" with Geyser's own MCProtocolLib (catches layout mismatches).
 GEYSER_JAR=$ROOT/servers/geyser/Geyser-Standalone.jar
-bash "$ROOT/tools/mcpl-check/build.sh" "$GEYSER_JAR" >/dev/null
+[ -n "${MCPL_BUILT:-}" ] || bash "$ROOT/tools/mcpl-check/build.sh" "$GEYSER_JAR" >/dev/null   # (bot-matrix.sh builds it once)
 echo "=== MCProtocolLib check" | tee -a "$OUT"
-"$JAVA" -cp "$GEYSER_JAR$CPSEP$ROOT/tools/mcpl-check/build/classes" authsorter.mcpl.McplLoginCheck "$RUN/split-login-dump.txt" 2>/dev/null \
+"$JAVA" -cp "$GEYSER_JAR$CPSEP$ROOT/tools/mcpl-check/build/classes" authsorter.mcpl.McplLoginCheck "$RUN/split-login-dump-$TYPE.txt" 2>/dev/null \
   | grep -E "^(ok|FAIL|MCPL|MCProtocolLib)" | tee -a "$OUT"
 if [ -z "${ONLY_A:-}" ]; then   # ONLY_A=1: run case A only
 run --play --stay 1 --tap-fail --tap-delay-ms 300                  # B: upload failed -> no wait

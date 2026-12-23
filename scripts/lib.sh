@@ -5,6 +5,21 @@ JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 # Java class path separator and the Forge/NeoForge argument file name for this OS.
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) CPSEP=';'; ARGS_FILE=win_args.txt ;; *) CPSEP=':'; ARGS_FILE=unix_args.txt ;; esac
 
+# Test ports. SLOT (0, 1, ...) moves all of them, so that different server types can be tested at the same time.
+SLOT=${SLOT:-0}; O=$((SLOT * 10))
+SERVER_PORT=$((25571 + O)); SHIM_PORT=$((30076 + O)); CONTROL_PORT=$((30077 + O)); API_PORT=$((30078 + O))
+BEDROCK_PORT=$((19144 + O)); NETHERNET_PORT=$((19145 + O))
+
+# run_types <function> <types...>: calls the function for every type, JOBS (default 1) at a time, in slots from SLOT up.
+# Each running type needs about 3 GB of memory.
+run_types() {
+  local fn=$1 first=$SLOT slot=$SLOT t; shift
+  for t in "$@"; do
+    echo "##### $t"; SLOT=$slot "$fn" "$t" &
+    slot=$((slot + 1)); if [ $slot -ge $((first + ${JOBS:-1})) ]; then wait; slot=$first; fi
+  done; wait
+}
+
 # Reads the Java Edition version that this Geyser build speaks from the jar itself, so tests always target the
 # version Geyser supports (not Mojang's latest). Sets MC_VERSION and MC_PROTOCOL.
 geyser_target() {
