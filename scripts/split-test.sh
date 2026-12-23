@@ -14,12 +14,12 @@ FG=$(dirname "$SHIM")/fakegeyser
 AGENT_JAR=${AGENT_JAR:-$ROOT/agent/build/authsorter-agent.jar}
 AGENT="-javaagent:$AGENT_JAR=control=$CONTROL;secret=$RUN/authsorter.secret"
 server_cmd "$TYPE" "$AGENT" || exit 1
+test_keys
 OUT=$RUN/results/split-$TYPE.txt; mkdir -p "$RUN/results"; : > "$OUT"
 LOG=$RUN/split-$TYPE-console.log
 AGENT_LOG=$SRV/logs/authsorter-agent.log; AL0=$( [ -f "$AGENT_LOG" ] && wc -l < "$AGENT_LOG" || echo 0)
 cd "$SRV"; "${CMD[@]}" > "$LOG" 2>&1 & SRV_PID=$!
-for i in $(seq 1 180); do grep -q "Done (" "$LOG" && break; sleep 1; done
-grep -q "Done (" "$LOG" || { echo "server did not start" | tee -a "$OUT"; kill $SRV_PID; exit 1; }
+wait_done $SRV_PID "$LOG" 180 || { echo "server did not start" | tee -a "$OUT"; kill $SRV_PID; exit 1; }
 cd "$RUN"; "$SHIM" --listen $LISTEN --server 127.0.0.1:$PORT --control $CONTROL --key key.pem --secret authsorter.secret > "$RUN/split-shim-$TYPE.log" 2>&1 & SHIM_PID=$!
 sleep 1
 run() { echo "=== $*" | tee -a "$OUT"; "$FG" --target $LISTEN --control $CONTROL --secret authsorter.secret --protocol "$MC_PROTOCOL" "$@" 2>&1 | tee -a "$OUT"; }

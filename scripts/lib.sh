@@ -10,6 +10,25 @@ SLOT=${SLOT:-0}; O=$((SLOT * 10))
 SERVER_PORT=$((25571 + O)); SHIM_PORT=$((30076 + O)); CONTROL_PORT=$((30077 + O)); API_PORT=$((30078 + O))
 BEDROCK_PORT=$((19144 + O)); NETHERNET_PORT=$((19145 + O))
 
+# Creates the test key and shared secret in run/ if missing (they are never committed).
+test_keys() {
+  mkdir -p "$ROOT/run"
+  [ -s "$ROOT/run/key.pem" ] || "$PY" -c "import os,sys; open(sys.argv[1],'wb').write(os.urandom(16))" "$ROOT/run/key.pem"
+  [ -s "$ROOT/run/authsorter.secret" ] || "$PY" -c "import os,sys; open(sys.argv[1],'w').write(os.urandom(32).hex())" "$ROOT/run/authsorter.secret"
+}
+
+# wait_done <pid> <log> <seconds>: waits for the server's "Done (" line; fails at once if the process ends first.
+wait_done() {
+  local i
+  for i in $(seq 1 "$3"); do
+    grep -q "Done (" "$2" && return 0
+    kill -0 "$1" 2>/dev/null || break
+    sleep 1
+  done
+  grep -q "Done (" "$2" && return 0
+  tail -20 "$2"; return 1
+}
+
 # run_types <function> <types...>: calls the function for every type, JOBS (default 1) at a time, in slots from SLOT up.
 # Each running type needs about 3 GB of memory.
 run_types() {

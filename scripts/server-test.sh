@@ -8,6 +8,7 @@
 set -uo pipefail
 TYPE="$1"; ENFORCE="${2:-true}"
 source "$(dirname "$0")/lib.sh"; geyser_target || exit 1
+test_keys
 SRV="$ROOT/servers/$TYPE"; RUN="$ROOT/run"; mkdir -p "$RUN"
 SHIM="$ROOT/shim/target/release/authsorter-shim"
 FAKE="$ROOT/shim/target/release/fakegeyser"

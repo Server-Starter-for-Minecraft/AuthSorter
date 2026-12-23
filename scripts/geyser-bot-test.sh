@@ -10,6 +10,7 @@ TYPE=$1; SHIM=$2; SKIN=$3
 source "$(dirname "$0")/lib.sh"
 RUN=$ROOT/run; SRV=$ROOT/servers/$TYPE; GB=$RUN/geyser-bot/$TYPE; T=$ROOT/tools/geyser-bot-test
 AGENT_JAR=${AGENT_JAR:-$ROOT/agent/build/authsorter-agent.jar}
+test_keys
 OUT=$RUN/results/geyser-bot-$TYPE.txt; mkdir -p "$RUN/results" "$GB"; : > "$OUT"
 say() { echo "$*" | tee -a "$OUT"; }
 uuid() { local h; h=$(printf '%016x' "$1"); echo "00000000-0000-0000-${h:0:4}-${h:4}"; }
@@ -32,8 +33,7 @@ server_cmd "$TYPE" "$AGENT" || { restore; exit 1; }
 AGENT_LOG=$SRV/logs/authsorter-agent.log; AL0=$( [ -f "$AGENT_LOG" ] && wc -l < "$AGENT_LOG" || echo 0)
 SLOG=$RUN/geyser-bot-$TYPE-console.log
 cd "$SRV"; "${CMD[@]}" > "$SLOG" 2>&1 & SRV_PID=$!
-for i in $(seq 1 180); do grep -q "Done (" "$SLOG" && break; sleep 1; done
-grep -q "Done (" "$SLOG" || { say "server did not start"; kill $SRV_PID; restore; exit 1; }
+wait_done $SRV_PID "$SLOG" 180 || { say "server did not start"; kill $SRV_PID; restore; exit 1; }
 
 # --- shim, fake Global API, Geyser
 SHIM_LOG=$RUN/geyser-bot-shim-$TYPE.log; rm -f "$SHIM_LOG"

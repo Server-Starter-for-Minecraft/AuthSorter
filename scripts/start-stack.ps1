@@ -33,6 +33,12 @@ switch ($Type) {
     }
 }
 
+# First run: create the Floodgate key and the shared secret (the server's agent reads the secret at startup).
+$rng = New-Object System.Security.Cryptography.RNGCryptoServiceProvider
+$keyFile = Join-Path $run 'key.pem'; $secretFile = Join-Path $run 'authsorter.secret'
+if (-not (Test-Path $keyFile)) { $b = New-Object byte[] 16; $rng.GetBytes($b); [IO.File]::WriteAllBytes($keyFile, $b) }
+if (-not (Test-Path $secretFile)) { $b = New-Object byte[] 32; $rng.GetBytes($b); [IO.File]::WriteAllText($secretFile, (($b | ForEach-Object { $_.ToString('x2') }) -join '')) }
+
 $shimExe = Join-Path $root 'shim\target\release\authsorter-shim.exe'
 $p1 = Start-Process -FilePath $java -ArgumentList $args2 -WorkingDirectory $srv -PassThru
 $p2 = Start-Process -FilePath $shimExe -ArgumentList @('--listen','127.0.0.1:30066','--server','127.0.0.1:25570','--control','127.0.0.1:30067','--key','key.pem','--secret','authsorter.secret','--log',"$run\shim-stack.log",'--status',"$run\shim-status.json") -WorkingDirectory $run -PassThru
