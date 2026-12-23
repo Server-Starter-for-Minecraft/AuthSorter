@@ -1,0 +1,110 @@
+# Bot tests against the latest Geyser build.
+# The Minecraft version is never written here: every job downloads the latest Geyser Standalone, reads the Java
+# version it supports from the jar (scripts/lib.sh), and downloads the servers for exactly that version.
+# - geyser-hook: the skin tap must still hook the latest Geyser (no Minecraft server, no EULA).
+# - bots: two bot suites against real servers of each type:
+#     fakegeyser (split login, skin, names, whitelist, decode with Geyser's own protocol library) and
+#     Bedrock bots through the real, latest Geyser Standalone.
+#   A type without a build for that version yet is skipped with a warning; Vanilla must always run.
+# - result: the badge. Green only if the hook check AND the server tests really ran and passed.
+name: bot-tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 3 * * *'   # daily, to catch new Geyser builds
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: bot-tests-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run: { shell: bash }
+
+jobs:
+  geyser-hook:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - name: Unit tests and builds
+        run: |
+          cargo test --release --locked --manifest-path shim/Cargo.toml
+          cargo build --release --locked --manifest-path shim/Cargo.toml
+          bash scripts/agent-unit-test.sh
+      - name: Latest Geyser Standalone
+        run: bash scripts/ci/fetch-servers.sh geyser
+      - name: Skin tap hooks the latest Geyser
+        run: bash scripts/ci/geyser-hook-check.sh
+
+  bots:
+    # Running a Minecraft server requires accepting the Minecraft EULA (https://aka.ms/MinecraftEULA). Only the
+    # repository owner can do that, by setting the repository variable MINECRAFT_EULA_ACCEPTED to "true".
+    if: vars.MINECRAFT_EULA_ACCEPTED == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        type: [vanilla, paper, fabric, forge, neoforge, youer]
+        include:
+          - { os: windows-latest, type: vanilla }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - uses: oven-sh/setup-bun@v2
+      - name: Latest Geyser, and the server for the Minecraft version it supports
+        id: fetch
+        env:
+          MINECRAFT_EULA: ${{ vars.MINECRAFT_EULA_ACCEPTED }}
+        run: |
+          rc=0; bash scripts/ci/fetch-servers.sh geyser ${{ matrix.type }} || rc=$?
+          if [ $rc = 78 ] && [ "${{ matrix.type }}" != vanilla ]; then echo "available=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          [ $rc = 0 ] && echo "available=true" >> "$GITHUB_OUTPUT"; exit $rc
+      - name: Build
+        if: steps.fetch.outputs.available == 'true'
+        run: |
+          cargo build --release --locked --manifest-path shim/Cargo.toml
+          bash agent/build.sh
+          bash tools/geyser-bot-test/build.sh
+          cd tools/geyser-bot-test && bun install --frozen-lockfile
+      - name: fakegeyser bots
+        if: steps.fetch.outputs.available == 'true'
+        run: |
+          bash scripts/bot-matrix.sh shim/target/release/authsorter-shim tests/fixtures/fake-skin.txt ${{ matrix.type }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Bedrock bots through the latest Geyser
+        if: steps.fetch.outputs.available == 'true'
+        run: |
+          bash scripts/geyser-bot-matrix.sh shim/target/release/authsorter-shim tests/fixtures/fake-skin.txt ${{ matrix.type }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.os }}-${{ matrix.type }}
+          path: |
+            run/results/
+            run/*.log
+            run/geyser-bot/*.log
+            servers/${{ matrix.type }}/logs/
+
+  result:
+    needs: [geyser-hook, bots]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "geyser-hook: ${{ needs.geyser-hook.result }}, bots: ${{ needs.bots.result }}"
+          if [ "${{ needs.bots.result }}" = skipped ]; then
+            echo "::error::The server tests did not run: MINECRAFT_EULA_ACCEPTED is not set.."
+          fi
+          [ "${{ needs.geyser-hook.result }}" = success ] && [ "${{ needs.bots.result }}" = success ]

@@ -1,0 +1,9 @@
+{
+  "name": "authsorter-bedrock-bot",
+  "private": true,
+  "type": "module",
+  "scripts": { "postinstall": "bun patch-bots.ts" },
+  "dependencies": {
+    "bedrock-protocol": "3.62.0"
+  }
+}

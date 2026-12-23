@@ -1,0 +1,14 @@
+/servers/
+/run/
+/agent/build/
+/shim/target/
+*.secret
+key.pem
+*.log
+/tools/geyser-diag/build/
+/tools/mcpl-check/build/
+/logs/
+shim-status.json
+/tools/*/build/
+/docs/
+node_modules/

@@ -1,0 +1,40 @@
+[package]
+name = "authsorter-shim"
+version = "0.1.0"
+edition = "2021"
+description = "PoC: Bedrock (Geyser floodgate-mode) login shim for online-mode Java servers"
+license = "MIT"
+
+[[bin]]
+name = "authsorter-shim"
+path = "src/main.rs"
+
+[[bin]]
+name = "fakegeyser"
+path = "src/bin/fakegeyser.rs"
+
+[lib]
+name = "authsorter"
+path = "src/lib.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync"] }
+anyhow = "1"
+aes = "0.8"
+aes-gcm = "0.10"
+rsa = "0.9"
+sha1 = "0.10"
+sha2 = "0.10"
+hmac = "0.12"
+rand = "0.8"
+base64 = "0.22"
+hex = "0.4"
+flate2 = "1"
+uuid = "1"
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
