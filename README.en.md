@@ -36,6 +36,7 @@ flowchart LR
   Characters outside `[A-Za-z0-9_]` are dropped and a 4-hex suffix from the XUID is added, e.g. `マイクラ太郎` → `.BE_d98a`.
 - On the first join, the shim holds the login until Geyser's skin upload is done (usually under 1 s, at most 5 s),
   so the player has their skin right away.
+- Bedrock players also see other players' skins right away: Geyser gets the skin before it shows the player (waits at most 1.5 s).
 - Java players are checked by Mojang exactly as before.
 
 ## Requirements
@@ -117,6 +118,8 @@ The command round trip is the time from sending `/list` to the server's reply. W
 - Supports Minecraft Java 26.3 only. The shim's login handling is version-specific.
 - Skins on the first join depend on one Geyser internal (`FloodgateSkinUploader$1.onMessage`). If an update breaks it,
   you see `SKIN_TAP_FAILED` and players join with a default skin. The CI checks this every day against the latest Geyser and servers of the Minecraft version that Geyser supports.
+- Getting other players' skins first also depends on Geyser internals (`JavaPlayerInfoUpdateTranslator` and `SkinProvider`).
+  If an update breaks it, Geyser's log shows `SKIN_PRELOAD_FAILED`, and Bedrock players may see a default skin until they reconnect.
 - The server sees every Bedrock player as `127.0.0.1`, so IP bans and per-IP limits do not work for them.
 - Bedrock players have no chat signing key. With `enforce-secure-profile=true` they can join but not chat.
 - `key.pem` and `authsorter.secret` let their holder join as any Bedrock player. Keep them private, and keep the ports on 127.0.0.1.

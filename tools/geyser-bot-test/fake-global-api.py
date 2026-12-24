@@ -3,9 +3,9 @@
 Answers every skin upload with SKIN_UPLOADED (event_id 3) after a delay, as api.geysermc.org does,
 using a real Mojang-signed textures property from a file ("value signature" on one line).
 The XUID is read from the uploaded login data (chain_data JWTs or token). XUIDs listed in
-FAIL_XUIDS get success=false.
+FAIL_XUIDS get success=false. "xuid=file" arguments give single players another skin.
 
-Usage: python -I fake-global-api.py <port> <skin-file> [delay-ms] [fail-xuid,...]
+Usage: python -I fake-global-api.py <port> <skin-file> [delay-ms] [fail-xuid,...] [xuid=skin-file ...]
 """
 import base64
 import hashlib
@@ -18,7 +18,15 @@ import threading
 import time
 
 port = int(sys.argv[1])
-value, signature = open(sys.argv[2], encoding="utf-8").read().split()
+
+
+def read_skin(path):
+    value, signature = open(path, encoding="utf-8").read().split()
+    return {"signature": signature, "value": value}
+
+
+default_skin = read_skin(sys.argv[2])
+skins = {x: read_skin(f) for x, f in (a.split("=", 1) for a in sys.argv[5:])}
 delay = int(sys.argv[3]) / 1000 if len(sys.argv) > 3 else 0.6
 fail = set(sys.argv[4].split(",")) if len(sys.argv) > 4 and sys.argv[4] else set()
 
@@ -113,8 +121,8 @@ def handle(conn):
                 msg = {"event_id": 3, "xuid": x, "success": False}
             else:
                 msg = {"event_id": 3, "xuid": x, "success": True,
-                       "data": {"hash": "test", "is_steve": False, "signature": signature,
-                                "texture_id": "test", "value": value}}
+                       "data": {"hash": "test", "is_steve": False, "texture_id": "test",
+                                **skins.get(x, default_skin)}}
             send_frame(conn, 1, json.dumps(msg).encode())
             log(f"answered xuid {x} success={x not in fail}")
 

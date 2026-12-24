@@ -68,6 +68,7 @@ public final class GeyserSkinTap implements ClassFileTransformer {
         shim = BedrockHook.shimFromConfig(cfg);
         if (cfg.containsKey("tapDeadline")) hookDeadlineMs = Long.parseLong(cfg.get("tapDeadline")) * 1000;
         inst.addTransformer(new GeyserSkinTap(), false);
+        inst.addTransformer(new GeyserSkinPreload(), false);
         Thread hello = new Thread(GeyserSkinTap::statusLoop, "AuthSorter skin tap status");
         hello.setDaemon(true);
         hello.start();

@@ -27,6 +27,15 @@ client.on('spawn', () => {
   console.log(`RESULT: SPAWNED ${ms()} ms`);
   setTimeout(() => finish(`RESULT: STAYED ${stay}s`, 0), Number(stay) * 1000);
 });
+// The skin in the first player list entry of each player: some clients keep it even if a later entry changes it.
+const seen = new Set<string>();
+client.on('player_list', (p: { records: { username?: string; skin_data?: { skin_id: string } }[] }) => {
+  for (const { username, skin_data: skin } of p.records) {
+    if (!username || !skin || seen.has(username)) continue;
+    seen.add(username);
+    console.log(`FIRST_SKIN ${username} ${skin.skin_id}`);
+  }
+});
 client.on('kick', (e: unknown) => finish(`RESULT: KICKED ${reason(e)}`, 0));
 client.on('error', (e: unknown) => finish(`RESULT: ERROR ${reason(e)}`, 1));
 client.on('close', () => finish('RESULT: CLOSED', 0));

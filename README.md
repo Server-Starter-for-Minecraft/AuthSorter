@@ -35,6 +35,7 @@ flowchart LR
 - 統合版プレイヤーは `.<gamertag>` という名前で、Floodgate と同じ形式の UUID（`00000000-0000-0000-` + XUID の 16 進）で参加します。
   `[A-Za-z0-9_]` 以外の文字は削除し、XUID 由来の 16 進 4 桁を付けます（例: `マイクラ太郎` → `.BE_d98a`）。
 - 初回参加では、Geyser のスキンアップロードが終わるまで shim がログインを待たせるので（通常 1 秒未満、最大 5 秒）、最初からスキンが付きます。
+- 統合版プレイヤーから見たほかのプレイヤーのスキンも、Geyser が取得し終えてから表示させます（待つのは最大 1.5 秒）。
 - Java 版プレイヤーは従来どおり Mojang が確認します。
 
 ## 必要なもの
@@ -116,6 +117,8 @@ UUID で書いて `whitelist reload` してください:
 - 対応は Minecraft Java 26.3 のみ。shim のログイン処理はバージョンに依存します。
 - 初回参加でのスキンは Geyser の内部 1 か所（`FloodgateSkinUploader$1.onMessage`）に依存します。更新で壊れた場合は `SKIN_TAP_FAILED` が出て、
   スキンは既定のものになります。CI が最新の Geyser と、その Geyser が対応する Minecraft バージョンのサーバーで毎日確認します。
+- ほかのプレイヤーのスキンを先に取得する処理も Geyser の内部（`JavaPlayerInfoUpdateTranslator` と `SkinProvider`）に依存します。
+  壊れた場合は Geyser のログに `SKIN_PRELOAD_FAILED` が出て、統合版プレイヤーが再接続するまで既定のスキンに見えることがあります。
 - サーバーからは統合版プレイヤー全員が `127.0.0.1` に見えるため、IP BAN や IP ごとの制限は効きません。
 - 統合版プレイヤーにはチャット署名の鍵がありません。`enforce-secure-profile=true` では参加はできますがチャットできません。
 - `key.pem` と `authsorter.secret` を持つ人は任意の統合版プレイヤーとして参加できます。秘密にし、ポートは 127.0.0.1 のままにしてください。

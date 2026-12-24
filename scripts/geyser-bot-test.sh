@@ -39,8 +39,9 @@ wait_done $SRV_PID "$SLOG" 180 || { say "server did not start"; kill $SRV_PID; r
 SHIM_LOG=$RUN/geyser-bot-shim-$TYPE.log; rm -f "$SHIM_LOG"
 cd "$RUN"; "$SHIM" --listen 127.0.0.1:$SHIM_PORT --server 127.0.0.1:$SERVER_PORT --control 127.0.0.1:$CONTROL_PORT --key key.pem \
   --secret authsorter.secret --log "$SHIM_LOG" --status "$GB/shim-status.json" > /dev/null 2>&1 & SHIM_PID=$!
+SIGNED_X=$(IFS='|' read -r _ x _ _ <<<"$D"; echo "$x")   # Geyser shows other players' skins only with a valid Mojang signature
 FAIL_X=$(IFS='|' read -r _ x _ _ <<<"$F"; echo "$x")
-"$PY" -I "$T/fake-global-api.py" $API_PORT "$SKIN" 600 "$FAIL_X" > "$GB/fake-api.log" 2>&1 & API_PID=$!
+"$PY" -I "$T/fake-global-api.py" $API_PORT "$SKIN" 600 "$FAIL_X" "$SIGNED_X=$ROOT/tests/fixtures/signed-skin.txt" > "$GB/fake-api.log" 2>&1 & API_PID=$!
 cp "$ROOT/servers/geyser/Geyser-Standalone.jar" "$GB/"
 cp "$RUN/key.pem" "$GB/key.pem"
 rm -f "$GB/config.yml"   # Geyser writes its defaults; the settings below come from the environment
@@ -57,9 +58,13 @@ grep -q "Done (" "$GLOG" || { say "Geyser did not start"; tail -20 "$GLOG"; kill
 say "=== hook status"; grep -a "SKIN_TAP_" "$SHIM_LOG" | tee -a "$OUT"; grep -a "ws-redirect" "$GLOG" | tee -a "$OUT"
 
 # --- bots
-join() { IFS='|' read -r g x n w <<<"$1"; say "=== bot '$g' xuid $x (expect $n, whitelisted=$w)"
-  (cd "$T" && bun bedrock-join.ts $BEDROCK_PORT "$g" "$x" 2) 2>&1 | grep -a "RESULT\|START_GAME" | tee -a "$OUT"; sleep 1; }
-join "$A"; join "$D"; join "$F"; join "$E"
+join() { local stay=${2:-2}; IFS='|' read -r g x n w <<<"$1"; say "=== bot '$g' xuid $x (expect $n, whitelisted=$w)"
+  (cd "$T" && bun bedrock-join.ts $BEDROCK_PORT "$g" "$x" "$stay") 2>&1 | grep -a --line-buffered "RESULT\|START_GAME\|FIRST_SKIN" | tee -a "$OUT"; sleep 1; }
+# A is still in the game when D joins, so A sees a new player whose skin Geyser does not have yet.
+AOUT=$GB/bot-a.txt; rm -f "$AOUT"; (OUT=$AOUT; join "$A" 12) > /dev/null & A_PID=$!
+for i in $(seq 1 40); do grep -q "SPAWNED\|KICKED\|ERROR" "$AOUT" 2>/dev/null && break; sleep 0.5; done
+join "$D"; wait $A_PID; cat "$AOUT" >> "$OUT"
+join "$F"; join "$E"
 
 say "=== agent log"; tail -n +$((AL0 + 1)) "$AGENT_LOG" | grep -a "accepted Bedrock\|refused\|whitelist" | tee -a "$OUT"
 say "=== shim log"; grep -a "skin for\|split=" "$SHIM_LOG" | tee -a "$OUT"
@@ -72,6 +77,7 @@ blk() { awk -v h="=== bot '$1'" 'index($0,h)==1{f=1;next} /^=== /{f=0} f' "$OUT"
 v() { if eval "$2"; then r=PASS; else r=FAIL; fi; echo "VERDICT $TYPE $1 $r" | tee -a "$OUT"; }
 v hook_ok        'grep -q "SKIN_TAP_OK" "$OUT"'
 v A_join_skin    'blk "Bot Gamer" | grep -q SPAWNED && grep -q "accepted Bedrock player .Bot_Gamer .*from Geyser upload" "$OUT"'
+v A_sees_D_skin  'blk "Bot Gamer" | grep -q "FIRST_SKIN .BE_d98a https://textures.minecraft.net/"'   # not a default skin first
 v D_BE_name_skin 'blk "マイクラ太郎" | grep -q SPAWNED && grep -q "accepted Bedrock player .BE_d98a .*from Geyser upload" "$OUT"'
 v F_fail_no_wait 'blk "Fail Gamer" | grep -q SPAWNED && grep -Eq "skin for .\.Fail_Gamer. not available after [0-9]{1,4} ms" "$OUT"'
 v E_wl_refused   'blk "Not Listed" | grep -qi "KICKED.*white" && ! blk "Not Listed" | grep -q SPAWNED'
