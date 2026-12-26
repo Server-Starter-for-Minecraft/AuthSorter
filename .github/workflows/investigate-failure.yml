@@ -120,13 +120,18 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends bubblewrap socat
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo systemctl stop docker.socket docker.service || true; sudo rm -f /run/docker.sock    # a way to root on the host
           bwrap --ro-bind / / --proc /proc --dev /dev --unshare-pid true
       - name: Claude
         id: claude
         # Pinned: this step holds the Claude token. v1 as of 2026-12-12.
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23
         env:
-          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'     # no tokens in their environment, and a separate process list
+          # Removes the Claude token from the environment of the commands, and gives them a separate process list.
+          # GITHUB_TOKEN stays, so the permissions of this job must stay read-only. This also turns every permission
+          # mode off: only what allowedTools lists can run. Bash is listed as a whole because the tests are scripts that
+          # Claude may edit, so a list of commands would protect nothing. Denying git commit is a reminder, not a guard.
+          CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1'
           MINECRAFT_EULA: ${{ vars.MINECRAFT_EULA_ACCEPTED }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -150,6 +155,8 @@ jobs:
             - Never make the tests pass by removing, skipping or loosening them, or by pinning an older Geyser or
               server. If a test itself has to change because the format it reads changed, explain why in the report.
             - Do not change anything under .github/. If that is needed, choose "issue".
+            - Put temporary files, unpacked jars and decompiled code under run/ (ignored by git): everything else in the
+              working copy becomes public. Remove temporary debug output from the source before you finish.
             - Do not commit. A later job turns the working copy into a pull request.
 
             Building and testing: see the steps of the `bots` job. For example:
@@ -162,21 +169,27 @@ jobs:
             State only what you checked, and mark guesses as guesses.
           claude_args: |
             --max-turns 150
-            --permission-mode acceptEdits
-            --allowedTools "WebFetch,WebSearch,Bash(bash scripts/*),Bash(bash agent/build.sh),Bash(bash tools/*),Bash(cargo build *),Bash(cargo test *),Bash(cargo check *),Bash(bun install *),Bash(java *),Bash(javap *),Bash(unzip *),Bash(jq *),Bash(git diff *),Bash(git log *),Bash(git show *),Bash(git status *),Bash(ls *),Bash(diff *)"
+            --allowedTools "Edit(*),Write(*),Bash,WebFetch,WebSearch"
             --disallowedTools "Bash(git commit *),Bash(git push *)"
             --json-schema '{"type":"object","properties":{"result":{"type":"string","enum":["fix","issue"]},"title":{"type":"string"},"report":{"type":"string"}},"required":["result","title","report"]}'
       - name: Collect the result
         if: always()
         env:
           OUTPUT: ${{ steps.claude.outputs.structured_output }}
-          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          LOG: ${{ steps.claude.outputs.execution_file }}
         run: |
           mkdir -p "$RUNNER_TEMP/result"
           printf '%s' "$OUTPUT" > "$RUNNER_TEMP/result/result.json"
           git add -A
           git diff --cached --binary "$BASE" > "$RUNNER_TEMP/result/fix.patch"
-          # The result becomes public
+          denied=$(jq -r '[.[] | select(.type == "result") | .permission_denials[]? | "\(.tool_name) \((.tool_input.command // .tool_input.file_path // "")[0:100] | @json)"] | unique | join(", ")' "$LOG" || true)
+          if [ -n "$denied" ]; then echo "::warning::Claude was not allowed to use: $denied"; fi
+      - name: Keep the Claude token out of the result, which becomes public
+        # Second line of defence, finds only the plain token. A step of its own: git above reads settings that Claude could have changed, so it must not see the token
+        if: always()
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
           if grep -rqF -- "$TOKEN" "$RUNNER_TEMP/result"; then
             rm -rf "$RUNNER_TEMP/result"
             echo "::error::The result contained the Claude token and was thrown away. Revoke the token."; exit 1

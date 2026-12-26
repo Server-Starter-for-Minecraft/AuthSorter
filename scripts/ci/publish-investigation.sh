@@ -29,15 +29,18 @@ if [ "$result" = fix ]; then
   elif git -c core.quotepath=off diff --cached --name-only --no-renames | grep -iE '(^|/)"?(\.(github|claude|git[a-z]*)(/|$)|(CLAUDE|AGENTS)(\.local)?\.md$|\.mcp\.json$)' > /dev/null; then
     git reset -q --hard
     result=issue; note='修正案が、自動では変更しない設定のファイル（.github など）を含んでいたため、PR にしませんでした。修正案は調査の記録の artifact「result」にあります。'
+  elif git diff --cached --numstat | grep -P '^-\t-\t' > /dev/null; then
+    git reset -q --hard
+    result=issue; note='修正案がバイナリのファイルを含んでいたため、PR にしませんでした。修正案は調査の記録の artifact「result」にあります。'
   fi
 fi
 
 {
   [ -z "$note" ] || printf '> [!WARNING]\n> %s\n\n' "$note"
   if [ "$result" = fix ]; then
-    # shim/src also holds the unit tests of the shim
-    changed=$(git -c core.quotepath=off diff --cached --name-only --no-renames | grep -E '^"?(tests|scripts|tools|shim/src)/|/src/test/' || true)
-    [ -z "$changed" ] || printf '> [!IMPORTANT]\n> 試験を含むファイルが変更されています。試験を緩めていないか確認してください。\n>\n%s\n\n' "$(sed 's/.*/> - `&`/' <<< "$changed")"
+    # shim/src also holds the unit tests of the shim; build files run on the maintainer's machine
+    changed=$(git -c core.quotepath=off diff --cached --name-only --no-renames | grep -E '^"?(tests|scripts|tools|shim/src)/|/src/test/|(^|/)"?(build\.(sh|rs)|Cargo\.(toml|lock))"?$' || true)
+    [ -z "$changed" ] || printf '> [!IMPORTANT]\n> 試験やビルドに関わるファイルが変更されています。試験を緩めていないか、不審な処理や依存が増えていないか確認してください。\n>\n%s\n\n' "$(sed 's/.*/> - `&`/' <<< "$changed")"
   fi
   field report 30000 || true
   printf '\n\n---\nClaude による自動調査です。内容を確認してから取り込んでください。\n'
