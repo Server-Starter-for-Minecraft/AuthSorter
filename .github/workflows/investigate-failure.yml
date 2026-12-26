@@ -38,11 +38,10 @@ env:
 
 jobs:
   gate:
-    # Only the first attempt of a scheduled run on main: never pull requests (outside code), and not our own rerun.
+    # Only the first attempt of a scheduled run (always on main): never pull requests (outside code), and not our own rerun.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.event == 'schedule' &&
-       github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.conclusion == 'failure' &&
        github.event.workflow_run.run_attempt == 1)
     runs-on: ubuntu-latest
@@ -82,7 +81,7 @@ jobs:
           state=$(run '"\(.status) \(.conclusion)"')
           echo "After the rerun: $state"
           if [ "$state" = "completed success" ]; then echo "::notice::Passed on the second try."; exit 0; fi
-          if [ "$state" = "completed cancelled" ]; then echo "::notice::Cancelled, probably by a push to main, which runs the same tests."; exit 0; fi
+          if [ "$state" = "completed cancelled" ]; then echo "::notice::The rerun was cancelled, for example by a newer bot-tests run on main."; exit 0; fi
           [ "$state" = "completed failure" ] || { echo "::error::Unexpected state: $state"; exit 1; }
 
           [ "$HAS_TOKEN" = true ] || { echo "::error::The secret CLAUDE_CODE_OAUTH_TOKEN is not set (see the top of this file)"; exit 1; }
