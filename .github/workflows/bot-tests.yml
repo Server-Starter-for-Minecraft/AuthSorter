@@ -9,8 +9,6 @@
 # - result: the badge. Green only if the hook check AND the server tests really ran and passed.
 name: bot-tests
 on:
-  push:
-    branches: [main]
   pull_request:
   schedule:
     - cron: '17 3 * * *'   # daily, to catch new Geyser builds
